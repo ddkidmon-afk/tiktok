@@ -1,6 +1,6 @@
 {
-  "name": "Tiktok",
-  "short_name": "Tiktok",
+  "name": "tiktok",
+  "short_name": "tiktok",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#ffffff",
