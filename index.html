@@ -1,0 +1,175 @@
+<style data-aicraft-safety="1">
+:where(html) { width: 100%; height: 100%; min-height: 100dvh; margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+:where(body) { width: 100%; min-height: 100dvh; margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; }
+:where(*, *::before, *::after) { box-sizing: border-box; }
+:where(main, section, article, aside, [class*="content"], [class*="scroll"], [class*="panel"], [class*="body"], [class*="grid"], [class*="board"], [class*="stage"], [class*="viewport"], .ion-page, .ion-content) { min-width: 0; min-height: 0; }
+:where(img, svg, video, canvas) { max-width: 100%; }
+:where(img, video) { height: auto; }
+:where(nav[class*="bottom"], .bottom-nav, .ion-tab-bar, footer.app-nav, #bottom-nav) { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+</style>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<title>TikTok Feed</title>
+<link rel="stylesheet" href="./styles.css" />
+<script data-aicraft-safety-js="1">
+(function(){
+  function isOpaqueColor(c) {
+    return Boolean(c && c !== 'transparent' && c !== 'rgba(0, 0, 0, 0)' && !/^rgba\([^)]*,\s*0(\.0+)?\s*\)$/i.test(c));
+  }
+  function syncDocumentSurface() {
+    try {
+      var bg = '';
+      var candidates = [
+        document.body,
+        document.querySelector('[data-screen].active, [data-view].active, main, #app, #root, .app, .app-shell')
+      ];
+      for (var i = 0; i < candidates.length; i += 1) {
+        var node = candidates[i];
+        if (!node) continue;
+        var computed = window.getComputedStyle(node).backgroundColor;
+        if (isOpaqueColor(computed)) { bg = computed; break; }
+      }
+      if (!bg) {
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta && meta.getAttribute('content')) bg = meta.getAttribute('content');
+      }
+      if (bg && document.documentElement) {
+        document.documentElement.style.backgroundColor = bg;
+        try {
+          window.parent.postMessage({ type: 'aicraft:surface', color: bg }, '*');
+        } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  function applyImageSvgFallback(img) {
+    if (!img || img.dataset.aicraftFallbackDone) return;
+    img.dataset.aicraftFallbackDone = '1';
+    var label = (img.getAttribute('alt') || 'Media').replace(/[<>&"]/g, '').slice(0, 28);
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">' +
+      '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0%" stop-color="#1E1B4B"/><stop offset="100%" stop-color="#312E81"/>' +
+      '</linearGradient></defs>' +
+      '<rect width="400" height="300" fill="url(#g)"/>' +
+      '<circle cx="200" cy="130" r="34" fill="rgba(255,255,255,0.12)"/>' +
+      '<text x="200" y="198" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-family="system-ui,sans-serif" font-size="16" font-weight="600">' +
+      label + '</text></svg>';
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  function patchBrokenImages() {
+    var imgs = document.querySelectorAll('img');
+    for (var i = 0; i < imgs.length; i += 1) {
+      var img = imgs[i];
+      if (img.dataset.aicraftImgBound) continue;
+      img.dataset.aicraftImgBound = '1';
+      if (!img.getAttribute('referrerpolicy')) img.setAttribute('referrerpolicy', 'no-referrer');
+      var rawSrc = String(img.getAttribute('src') || '').trim();
+      if (rawSrc && !/^(?:https?:|data:|blob:|\/vendor\/|\/assets\/)/i.test(rawSrc)) {
+        applyImageSvgFallback(img);
+        continue;
+      }
+      img.addEventListener('error', function() { applyImageSvgFallback(this); });
+    }
+  }
+  function patchBrokenVideos() {
+    var videos = document.querySelectorAll('video');
+    for (var i = 0; i < videos.length; i += 1) {
+      var vid = videos[i];
+      if (vid.dataset.aicraftVidBound) continue;
+      vid.dataset.aicraftVidBound = '1';
+      vid.setAttribute('playsinline', '');
+      vid.setAttribute('webkit-playsinline', '');
+      var showPosterFallback = function(v) {
+        if (!v || v.dataset.aicraftVidFallback) return;
+        v.dataset.aicraftVidFallback = '1';
+        var poster = v.getAttribute('poster') || '';
+        if (poster) {
+          v.style.backgroundImage = 'url("' + poster.replace(/"/g, '') + '")';
+          v.style.backgroundSize = 'cover';
+          v.style.backgroundPosition = 'center';
+        } else {
+          v.style.background = 'radial-gradient(circle at 30% 25%, #312E81 0%, #0F172A 65%, #020617 100%)';
+        }
+      };
+      vid.addEventListener('error', function() { showPosterFallback(this); });
+      if (!vid.getAttribute('src') && !vid.querySelector('source[src]')) {
+        showPosterFallback(vid);
+      }
+    }
+  }
+  function ensureVisibleScreen() {
+    var screens = document.querySelectorAll('[data-screen], [data-view], [data-tab]');
+    if (!screens.length) return;
+    var anyVisible = false;
+    for (var i = 0; i < screens.length; i += 1) {
+      var st = window.getComputedStyle(screens[i]);
+      if (st.display !== 'none' && st.visibility !== 'hidden' && screens[i].offsetHeight > 0) {
+        anyVisible = true;
+        break;
+      }
+    }
+    if (!anyVisible && screens[0]) {
+      screens[0].classList.add('active');
+      screens[0].style.display = 'flex';
+      if (!screens[0].style.flexDirection) screens[0].style.flexDirection = 'column';
+      if (!screens[0].style.flex) screens[0].style.flex = '1 1 auto';
+      if (!screens[0].style.minHeight) screens[0].style.minHeight = '0';
+    }
+  }
+  function patchLucidePlaceholders() {
+    var nodes = document.querySelectorAll('[data-lucide]');
+    if (!nodes.length) return;
+    setTimeout(function() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        try { window.lucide.createIcons(); } catch (e) {}
+      }
+      var remaining = document.querySelectorAll('[data-lucide]:empty');
+      for (var i = 0; i < remaining.length; i += 1) {
+        var el = remaining[i];
+        var icon = (el.getAttribute('data-lucide') || '').toLowerCase();
+        var path = '<circle cx="12" cy="12" r="5"/>';
+        if (icon.indexOf('plus') !== -1 || icon.indexOf('add') !== -1 || icon.indexOf('create') !== -1) {
+          path = '<path d="M12 5v14M5 12h14"/>';
+        } else if (icon.indexOf('home') !== -1) {
+          path = '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>';
+        } else if (icon.indexOf('search') !== -1) {
+          path = '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>';
+        } else if (icon.indexOf('user') !== -1 || icon.indexOf('profile') !== -1) {
+          path = '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>';
+        } else if (icon.indexOf('heart') !== -1 || icon.indexOf('like') !== -1) {
+          path = '<path d="M12 21s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z"/>';
+        } else if (icon.indexOf('message') !== -1 || icon.indexOf('comment') !== -1 || icon.indexOf('chat') !== -1) {
+          path = '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>';
+        } else if (icon.indexOf('share') !== -1 || icon.indexOf('send') !== -1) {
+          path = '<path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/>';
+        }
+        el.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg>';
+      }
+    }, 350);
+  }
+  function runAllPatches() {
+    syncDocumentSurface();
+    patchBrokenImages();
+    patchBrokenVideos();
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() {
+      runAllPatches();
+      patchLucidePlaceholders();
+      setTimeout(function() { syncDocumentSurface(); ensureVisibleScreen(); }, 450);
+    });
+  } else {
+    runAllPatches();
+    patchLucidePlaceholders();
+    setTimeout(function() { syncDocumentSurface(); ensureVisibleScreen(); }, 450);
+  }
+  if (typeof MutationObserver !== 'undefined') {
+    var obs = new MutationObserver(function() { runAllPatches(); });
+    if (document.documentElement) obs.observe(document.documentElement, { childList: true, subtree: true });
+  }
+})();
+</script>
+</body>
+</html>
