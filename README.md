@@ -1,4 +1,4 @@
-# Tiktok
+# tiktok
 
 Generated with AI Craft (mobile mode).
 
